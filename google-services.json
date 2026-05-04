@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "349608447110",
+    "project_id": "serena-46433",
+    "storage_bucket": "serena-46433.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:349608447110:android:fb1b9ac2b3fe9c9f389507",
+        "android_client_info": {
+          "package_name": "com.serena.messenger"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCKT3n3u6Ec0xOyBXR0uk9A0tE-UdprX7E"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
