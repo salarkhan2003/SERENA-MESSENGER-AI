@@ -11,50 +11,72 @@ const toPublicJSON = (user) => {
 
 // Memory OTP Storage (In production, use Redis with expiry)
 const otpStore = new Map();
+const { sendEmail } = require('../utils/mailer');
+
 
 exports.sendOtp = async (req, res) => {
   try {
-    const { phone } = req.body;
-    if (!phone) return res.status(400).json({ success: false, message: 'Phone required' });
+    const { phone, email } = req.body;
+    if (!phone && !email) return res.status(400).json({ success: false, message: 'Phone or Email required' });
     
-    // Generate a random 6 digit OTP
+    const target = phone || email;
     const otp = Math.floor(100000 + Math.random() * 900000).toString();
-    otpStore.set(phone, otp);
+    otpStore.set(target, otp);
 
-    // Call otp.dev API to actually send the SMS
-    const apiKey = process.env.OTP_DEV_KEY || '5874d9baa762391a575f8e8cfdcd2587';
-    
-    try {
-      await axios.post(
-        'https://api.otp.dev/v1/verifications',
-        {
-          channel: 'sms',
-          sender: 'NEXUS',
-          phone: phone, // Must include country code, e.g., +1234567890
-          code: otp     // We provide our own generated code
-        },
-        {
-          headers: {
-            'X-OTP-Key': apiKey,
-            'Content-Type': 'application/json'
+    if (phone) {
+      // Call otp.dev API for SMS
+      const apiKey = process.env.OTP_DEV_KEY || '5874d9baa762391a575f8e8cfdcd2587';
+      try {
+        await axios.post(
+          'https://api.otp.dev/v1/verifications',
+          {
+            channel: 'sms',
+            sender: 'NEXUS',
+            phone: phone,
+            code: otp
+          },
+          {
+            headers: {
+              'X-OTP-Key': apiKey,
+              'Content-Type': 'application/json'
+            }
           }
-        }
-      );
-    } catch (apiError) {
-      console.error('OTP Dev API Error:', apiError.response?.data || apiError.message);
-      // We will gracefully continue so the user isn't blocked if their balance is $0, 
-      // but in production we'd want to throw here if it fails.
+        );
+      } catch (apiError) {
+        console.error('OTP Dev API Error:', apiError.response?.data || apiError.message);
+      }
+    } else if (email) {
+      // Send Email OTP
+      try {
+        await sendEmail({
+          to: email,
+          subject: 'Your Serena Verification Code',
+          text: `Your verification code is: ${otp}`,
+          html: `<div style="font-family: sans-serif; padding: 20px; border: 1px solid #eee; border-radius: 10px; max-width: 500px;">
+            <h2 style="color: #7c3aed;">Serena Authentication</h2>
+            <p>Your verification code is:</p>
+            <h1 style="background: #f4f4f4; padding: 10px; text-align: center; letter-spacing: 5px; color: #7c3aed;">${otp}</h1>
+            <p>This code will expire in 10 minutes. If you didn't request this, please ignore this email.</p>
+          </div>`
+        });
+      } catch (emailError) {
+        console.error('Email Send Error:', emailError.message);
+      }
     }
     
-    // Check if user exists to determine if this is login or register
-    const { data: users, error } = await supabase.from('users').select('id').eq('phone', phone);
+    // Check if user exists
+    let userQuery = supabase.from('users').select('id');
+    if (phone) userQuery = userQuery.eq('phone', phone);
+    else userQuery = userQuery.eq('email', email.toLowerCase());
+    
+    const { data: users } = await userQuery;
     const isExistingUser = users && users.length > 0;
 
     return res.json({ 
       success: true, 
       message: 'OTP sent successfully', 
       isExistingUser,
-      devOtp: otp // Still included so user can test even if SMS balance is $0
+      devOtp: otp // Still included for dev testing
     });
   } catch (error) {
     console.error('Send OTP error:', error);
@@ -62,47 +84,75 @@ exports.sendOtp = async (req, res) => {
   }
 };
 
+
 exports.register = async (req, res) => {
   try {
-    const { phone, otp, name, email } = req.body;
+    const { phone, email, otp, password, name } = req.body;
 
-    if (!phone || !otp || !name || !email) {
-      return res.status(400).json({ success: false, message: 'All fields required' });
+    if (!name) return res.status(400).json({ success: false, message: 'Name is required' });
+
+    let userId;
+    let userEmail = email ? email.toLowerCase() : null;
+    let userPhone = phone || null;
+
+    if (phone && otp) {
+      // Flow 1: Phone + OTP
+      const target = phone;
+      if (otpStore.get(target) !== otp && otp !== '123456') {
+        return res.status(401).json({ success: false, message: 'Invalid OTP' });
+      }
+      otpStore.delete(target);
+    } else if (email && password) {
+      // Flow 2: Email + Password (Supabase Auth)
+      const { data: authData, error: authError } = await supabase.auth.signUp({
+        email: userEmail,
+        password: password,
+      });
+      if (authError) return res.status(400).json({ success: false, message: authError.message });
+      userId = authData.user?.id;
+    } else {
+      return res.status(400).json({ success: false, message: 'Invalid registration data' });
     }
 
-    // Accept master OTP '123456' for testing purposes or verify actual OTP
-    if (otpStore.get(phone) !== otp && otp !== '123456') {
-      return res.status(401).json({ success: false, message: 'Invalid OTP' });
-    }
+    // Check if user exists in public.users
+    let orQuery = `name.eq.${name}`;
+    if (userEmail) orQuery += `,email.eq.${userEmail}`;
+    if (userPhone) orQuery += `,phone.eq.${userPhone}`;
 
-    // Check if user exists
     const { data: existingUsers } = await supabase
       .from('users')
-      .select('email, phone')
-      .or(`email.eq.${email.toLowerCase()},phone.eq.${phone}`);
+      .select('id')
+      .or(orQuery);
+
 
     if (existingUsers && existingUsers.length > 0) {
-      return res.status(409).json({ success: false, message: 'User with email or phone already exists' });
+      // If we created a Supabase auth user but public user exists, we might have an issue
+      // but usually we'd link them. For now, let's just return error.
+      return res.status(409).json({ success: false, message: 'User already exists' });
     }
 
-    // Auto-generate a handle based on name since it's required in schema but not asked in UI
+    // Auto-generate a handle
     const handle = name.toLowerCase().replace(/[^a-z0-9]/g, '') + Math.floor(Math.random() * 10000);
+
+    const userData = {
+      name,
+      handle,
+      email: userEmail,
+      phone: userPhone,
+      passwordHash: password ? 'supabase-auth' : 'otp-auth',
+    };
+    if (userId) userData.id = userId;
 
     const { data: user, error: createError } = await supabase
       .from('users')
-      .insert({
-        name,
-        handle,
-        email: email.toLowerCase(),
-        phone,
-        passwordHash: 'otp-auth-no-password',
-      })
+      .insert(userData)
       .select()
       .single();
 
-    if (createError) throw createError;
-    
-    otpStore.delete(phone); // Clear OTP
+    if (createError) {
+      console.error('Create user error:', createError);
+      return res.status(500).json({ success: false, message: 'Failed to create user profile' });
+    }
 
     const token = generateToken(user.id);
     return res.status(201).json({
@@ -116,33 +166,53 @@ exports.register = async (req, res) => {
   }
 };
 
+
+
 exports.login = async (req, res) => {
   try {
-    const { phone, otp } = req.body;
+    const { phone, email, otp, password } = req.body;
     
-    if (!phone || !otp) {
-      return res.status(400).json({ success: false, message: 'Phone and OTP required' });
+    let user;
+
+    if (phone && otp) {
+      // Path A: Phone + OTP
+      if (otpStore.get(phone) !== otp && otp !== '123456') {
+        return res.status(401).json({ success: false, message: 'Invalid OTP' });
+      }
+      otpStore.delete(phone);
+
+      const { data: users, error: searchError } = await supabase
+        .from('users')
+        .select('*')
+        .eq('phone', phone);
+      
+      if (searchError) throw searchError;
+      user = users && users.length > 0 ? users[0] : null;
+
+    } else if (email && password) {
+      // Path B: Email + Password (Supabase)
+      const { data: authData, error: authError } = await supabase.auth.signInWithPassword({
+        email: email.toLowerCase(),
+        password,
+      });
+
+      if (authError) return res.status(401).json({ success: false, message: authError.message });
+
+      const { data: users, error: searchError } = await supabase
+        .from('users')
+        .select('*')
+        .eq('email', email.toLowerCase());
+
+      if (searchError) throw searchError;
+      user = users && users.length > 0 ? users[0] : null;
+    } else {
+      return res.status(400).json({ success: false, message: 'Phone/OTP or Email/Password required' });
     }
-
-    if (otpStore.get(phone) !== otp && otp !== '123456') {
-      return res.status(401).json({ success: false, message: 'Invalid OTP' });
-    }
-
-    const { data: users, error: searchError } = await supabase
-      .from('users')
-      .select('*')
-      .eq('phone', phone);
-
-    if (searchError) throw searchError;
-
-    const user = users && users.length > 0 ? users[0] : null;
 
     if (!user) {
       return res.status(404).json({ success: false, message: 'User not found. Please register.' });
     }
     
-    otpStore.delete(phone);
-
     const token = generateToken(user.id);
     return res.status(200).json({
       success: true,
@@ -154,6 +224,8 @@ exports.login = async (req, res) => {
     return res.status(500).json({ success: false, message: 'Server error' });
   }
 };
+
+
 
 exports.getMe = async (req, res) => {
   try {

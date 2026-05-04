@@ -3,21 +3,20 @@
 ![Serena Banner](https://raw.githubusercontent.com/psalarkhan09/serena-messenger/main/assets/banner.png)
 
 > **Next-Generation Real-time Messaging**
-> A premium, high-fidelity messenger built with React Native (Expo), Supabase, and Firebase. Designed for speed, security, and a stunning user experience.
+> A premium, high-fidelity messenger built with React Native (Expo), Node.js, Supabase, and Firebase. Designed for speed, security, and a stunning user experience.
 
 ---
 
 ## ✨ Key Features
 
-- 📱 **Cross-Platform**: Seamless performance on Android and iOS.
-- ⚡ **Real-time Messaging**: Instant message delivery via Firebase Realtime Database.
-- 🛡️ **Advanced Auth**: Secure OTP-based authentication powered by Supabase Auth.
-- ☁️ **Cloud Storage**: High-performance media sharing using Supabase Storage.
-- 🤖 **Serena AI**: Integrated intelligent assistant powered by Groq (LLaMA 3.1).
-- 🎨 **Premium UI**: Dark-mode first design with glassmorphism, dynamic gradients, and SVG iconography.
-- 🔔 **Smart Notifications**: Push alerts via Firebase Cloud Messaging & Expo.
-- 📞 **High-Quality Calls**: Voice and Video calling integration.
-- 📸 **Stories**: ephemeral status updates with rich media support.
+- 📱 **Dual Authentication**: Sign up with **Phone + OTP** or **Email + Password**. Choose your preferred method or skip and sign in later.
+- 🚶 **Guest Mode**: Skip onboarding and authentication to explore the app instantly. Sign in whenever you're ready from your profile.
+- ⚡ **Real-time Messaging**: Instant message delivery and typing indicators via Firebase Realtime Database and Socket.io.
+- 🤖 **Serena AI**: Integrated intelligent assistant to help you with anything, directly inside your chat list.
+- 📞 **HD Quality Calls**: Crystal-clear voice and video calling integration.
+- 🎨 **Premium Aesthetics**: A stunning dark-mode first design with glassmorphism, dynamic gradients, and fluid Reanimated 3 animations.
+- 🔔 **Push Notifications**: Stay connected with reliable push alerts via Expo and Firebase Cloud Messaging.
+- 🛡️ **Secure Infrastructure**: Enterprise-grade security with Supabase service-role protection and Cloudinary media management.
 
 ---
 
@@ -29,15 +28,14 @@
 - **State Management**: Zustand
 - **Animations**: Reanimated 3
 - **Navigation**: Expo Router (File-based)
-- **Icons**: Custom SVG Path components
 
-### Backend & Infrastructure
+### Backend (Nexus Server)
+- **Runtime**: Node.js / Express
 - **Identity & Auth**: [Supabase Auth](https://supabase.com/auth)
 - **Database**: [Supabase PostgreSQL](https://supabase.com/database)
-- **Real-time Engine**: [Firebase Realtime Database](https://firebase.google.com/products/realtime-database)
-- **File Storage**: [Supabase Storage](https://supabase.com/storage)
-- **Push Notifications**: [Firebase Cloud Messaging](https://firebase.google.com/products/cloud-messaging)
-- **AI Core**: [Groq Cloud API](https://groq.com/)
+- **Media**: [Cloudinary](https://cloudinary.com/)
+- **Email**: Nodemailer (SMTP/Gmail)
+- **SMS**: otp.dev API
 
 ---
 
@@ -45,10 +43,10 @@
 
 ### Prerequisites
 - Node.js (v18+)
-- Expo GO (for development)
+- Expo Go (for development)
 - EAS CLI (`npm install -g eas-cli`)
 
-### Installation
+### Installation & Setup
 
 1. **Clone the repository**
    ```bash
@@ -56,37 +54,34 @@
    cd serena-messenger
    ```
 
-2. **Setup Mobile App**
+2. **Setup Backend**
+   ```bash
+   cd nexus-backend
+   npm install
+   # Create a .env file with your credentials (see .env.example)
+   npm run dev
+   ```
+
+3. **Setup Mobile App**
    ```bash
    cd nexus-mobile
    npm install
-   ```
-
-3. **Configure Environment Variables**
-   Create a `.env` in the root:
-   ```env
-   EXPO_PUBLIC_SUPABASE_URL=your_supabase_url
-   EXPO_PUBLIC_SUPABASE_ANON_KEY=your_supabase_anon_key
-   EXPO_PUBLIC_FIREBASE_API_KEY=your_firebase_key
-   ```
-
-4. **Start Development**
-   ```bash
+   # Configure your API endpoint in src/constants/api.ts
    npx expo start
    ```
 
+4. **Initialize Database**
+   Copy the contents of `supabase_schema.sql` and run them in your **Supabase SQL Editor**.
+
 ---
 
-## 🏗️ Building for Production
+## 🏗️ Production Build
 
-To generate a production APK/IPA using EAS:
+To generate a production APK using EAS:
 
 ```bash
-# Link to your Expo account
-eas init
-
-# Run the build
-eas build --platform android --profile production
+cd nexus-mobile
+eas build -p android --profile production
 ```
 
 ---
@@ -99,7 +94,4 @@ Distributed under the MIT License. See `LICENSE` for more information.
 ## 🤝 Contact
 P. Salar Khan - [@psalarkhan09](https://github.com/psalarkhan09)
 
-Project Link: [https://github.com/psalarkhan09/serena-messenger](https://github.com/psalarkhan09/serena-messenger)
-
----
 *Built with ❤️ by the Serena Team*
