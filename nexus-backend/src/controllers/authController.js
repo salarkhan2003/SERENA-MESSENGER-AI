@@ -104,9 +104,12 @@ exports.register = async (req, res) => {
       otpStore.delete(target);
     } else if (email && password) {
       // Flow 2: Email + Password (Supabase Auth)
+      // Pass name in metadata so the on_auth_user_created trigger
+      // creates a profile row with the correct display name.
       const { data: authData, error: authError } = await supabase.auth.signUp({
         email: userEmail,
         password: password,
+        options: { data: { name, full_name: name } },
       });
       if (authError) return res.status(400).json({ success: false, message: authError.message });
       userId = authData.user?.id;
@@ -114,21 +117,25 @@ exports.register = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Invalid registration data' });
     }
 
-    // Check if user exists in public.users
-    let orQuery = `name.eq.${name}`;
-    if (userEmail) orQuery += `,email.eq.${userEmail}`;
-    if (userPhone) orQuery += `,phone.eq.${userPhone}`;
+    // Check for existing user by email or phone only (not name — names can be shared)
+    let checkQuery = supabase.from('users').select('id');
+    if (userEmail && userPhone) {
+      checkQuery = checkQuery.or(`email.eq.${userEmail},phone.eq.${userPhone}`);
+    } else if (userEmail) {
+      checkQuery = checkQuery.eq('email', userEmail);
+    } else if (userPhone) {
+      checkQuery = checkQuery.eq('phone', userPhone);
+    }
 
-    const { data: existingUsers } = await supabase
-      .from('users')
-      .select('id')
-      .or(orQuery);
+    const { data: existingUsers } = userEmail || userPhone ? await checkQuery : { data: [] };
 
-
+    // If a user already exists AND we're NOT linking it to a fresh auth userId, block duplicate
     if (existingUsers && existingUsers.length > 0) {
-      // If we created a Supabase auth user but public user exists, we might have an issue
-      // but usually we'd link them. For now, let's just return error.
-      return res.status(409).json({ success: false, message: 'User already exists' });
+      const existingId = existingUsers[0].id;
+      // Allow if it's the same auth user (trigger already created the row)
+      if (!userId || existingId !== userId) {
+        return res.status(409).json({ success: false, message: 'User already exists' });
+      }
     }
 
     // Auto-generate a handle
@@ -139,13 +146,15 @@ exports.register = async (req, res) => {
       handle,
       email: userEmail,
       phone: userPhone,
-      passwordHash: password ? 'supabase-auth' : 'otp-auth',
+      passwordHash: email ? 'supabase-auth' : 'otp-auth',
     };
     if (userId) userData.id = userId;
 
+    // Use upsert so we gracefully handle the row already created by the
+    // on_auth_user_created trigger (avoids unique-constraint crash on id).
     const { data: user, error: createError } = await supabase
       .from('users')
-      .insert(userData)
+      .upsert(userData, { onConflict: 'id' })
       .select()
       .single();
 
