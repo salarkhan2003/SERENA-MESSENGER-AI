@@ -16,7 +16,7 @@
 - 📞 **HD Quality Calls**: Crystal-clear voice and video calling integration.
 - 🎨 **Premium Aesthetics**: A stunning dark-mode first design with glassmorphism, dynamic gradients, and fluid Reanimated 3 animations.
 - 🔔 **Push Notifications**: Stay connected with reliable push alerts via Expo and Firebase Cloud Messaging.
-- 🛡️ **Secure Infrastructure**: Enterprise-grade security with Supabase service-role protection and Cloudinary media management.
+- 🛡️ **Secure Infrastructure**: Enterprise-grade security with Supabase service-role protection, Row Level Security (RLS) policies, and Cloudinary media management.
 
 ---
 
@@ -36,6 +36,7 @@
 - **Media**: [Cloudinary](https://cloudinary.com/)
 - **Email**: Nodemailer (SMTP/Gmail)
 - **SMS**: otp.dev API
+- **Real-time**: Firebase Realtime Database
 
 ---
 
@@ -45,6 +46,8 @@
 - Node.js (v18+)
 - Expo Go (for development)
 - EAS CLI (`npm install -g eas-cli`)
+- A Supabase Project
+- A Firebase Project
 
 ### Installation & Setup
 
@@ -59,6 +62,7 @@
    cd nexus-backend
    npm install
    # Create a .env file with your credentials (see .env.example)
+   # Important Env variables: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, SMTP_PASS, CLOUDINARY_URL
    npm run dev
    ```
 
@@ -71,18 +75,22 @@
    ```
 
 4. **Initialize Database**
-   Copy the contents of `supabase_schema.sql` and run them in your **Supabase SQL Editor**.
+   In your **Supabase SQL Editor**, execute the following files in order:
+   - Run `supabase_schema.sql` to setup the base tables and structures.
+   - Run `supabase_fix.sql` to apply critical patches for authentication, column name casing, and RLS policies. This step is **mandatory** for new users to register successfully.
 
 ---
 
 ## 🏗️ Production Build
 
-To generate a production APK using EAS:
+To generate a production APK using EAS, ensure all your environment variables are correctly set up and then run:
 
 ```bash
 cd nexus-mobile
 eas build -p android --profile production
 ```
+
+Make sure the required dependencies are compatible with Expo SDK 54 (such as `react` v19.1.0 and `react-dom` matching versions) before building.
 
 ---
 
